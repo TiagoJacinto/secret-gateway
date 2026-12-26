@@ -11,7 +11,24 @@ import { patternSyntaxProblem } from './exemptions.ts';
 export type Detection = { kind: 'pattern'; value: string; caseSensitive: boolean; note?: string };
 
 // Samples of ordinary text. A pattern that matches one of them would mask normal text, so it is refused.
-const BROAD_SAMPLES = ['', ' ', 'a', 'A', '0'];
+const BROAD_SAMPLES = [
+  '',
+  ' ',
+  '\t',
+  '\n',
+  ...'abcdefghijklmnopqrstuvwxyz',
+  ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+  ...'0123456789',
+  'é',
+  'É',
+  'ç',
+  'ü',
+  'ñ',
+  'α',
+  'Ж',
+  '中',
+  '𝒜',
+];
 
 export function detectionsPath(dataDir: string): string {
   return join(dataDir, 'detections.json');
@@ -47,11 +64,19 @@ export function compileDetections(entries: Detection[]): RegExp[] {
 }
 
 export function readEntries(path: string): Detection[] {
+  let raw: string;
+  try {
+    raw = readFileSync(path, 'utf8');
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    throw new Error(`cannot read ${path}${code ? `: ${code}` : ''}`);
+  }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(readFileSync(path, 'utf8'));
-  } catch (error) {
-    throw new Error(`cannot read ${path}: ${(error as Error).message}`);
+    parsed = JSON.parse(raw);
+  } catch {
+    // Do not include JSON.parse's error message: it can quote raw text from detections.json into logs.
+    throw new Error(`cannot read ${path}: invalid JSON`);
   }
   const list = (parsed as { detections?: unknown } | null)?.detections;
   if (!Array.isArray(list)) throw new Error('"detections" must be an array');
